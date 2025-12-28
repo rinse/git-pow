@@ -1,0 +1,10 @@
+[package]
+name = "git-pow"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+flate2 = "1.0"
+clap = { version = "4.0", features = ["derive"] }
+sha1 = "0.10"
+proptest = "1.0"
