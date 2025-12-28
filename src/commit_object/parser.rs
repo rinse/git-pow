@@ -140,7 +140,7 @@ mod tests {
         use crate::reader::GitObjectReader;
         
         // Test with the actual git object file if it exists
-        if let Ok(data) = GitObjectReader::read_object("ece5f5d4fd579756514831a4b58a7b978b9f1205") {
+        if let Ok(data) = GitObjectReader::read_object(".git/objects/00/000001ae5cdc2a940a0e8702a9c7a169e43b29") {
             let result = CommitParser::parse(&data);
             match result {
                 Ok(commit) => {

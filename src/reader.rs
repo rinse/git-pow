@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn test_read_actual_git_object() {
         // 有効なファイル読み込みをテスト - 実際のGitオブジェクトファイルを使用
-        let result = GitObjectReader::read_object("ece5f5d4fd579756514831a4b58a7b978b9f1205");
+        let result = GitObjectReader::read_object(".git/objects/00/000001ae5cdc2a940a0e8702a9c7a169e43b29");
         
         match result {
             Ok(data) => {

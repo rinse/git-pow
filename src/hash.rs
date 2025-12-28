@@ -88,12 +88,12 @@ mod tests {
     #[test]
     fn test_known_commit_object_hash() {
         use crate::GitObjectReader;
-        let file_path = "ece5f5d4fd579756514831a4b58a7b978b9f1205";
+        let file_path = ".git/objects/00/000001ae5cdc2a940a0e8702a9c7a169e43b29";
         let decompressed_data = GitObjectReader::read_object(file_path)
             .expect("既知のコミットオブジェクトファイルの読み込みに失敗");
         let calculated_hash = HashCalculator::calculate_sha1(&decompressed_data);
         // Git objectはハッシュ値をファイルパスにしている
-        assert_eq!(calculated_hash, file_path, 
+        assert_eq!(calculated_hash, "00000001ae5cdc2a940a0e8702a9c7a169e43b29",
             "計算されたハッシュが期待値と一致しません。Gitオブジェクトの形式またはハッシュ計算に問題がある可能性があります");
     }
 
@@ -121,7 +121,7 @@ mod tests {
             
             // ハッシュが正しい形式であることを確認
             prop_assert_eq!(hash1.len(), 40, "SHA-1 hash should be 40 characters long");
-            prop_assert!(hash1.chars().all(|c| c.is_ascii_hexdigit()), 
+            prop_assert!(hash1.chars().all(|c| c.is_ascii_hexdigit()),
                 "Hash should contain only hexadecimal characters");
             
             // 空でないデータの場合、ハッシュは空でないことを確認
