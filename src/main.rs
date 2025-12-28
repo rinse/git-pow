@@ -11,11 +11,12 @@ pub use hash::HashCalculator;
 pub use pow_adder::PowAdder;
 
 fn main() {
-    // cargo run -- <COMMIT_SHA> 0
+    // RUST_BACKTRACE=full cargo run -- <COMMIT_SHA> 00000000 0
     let args = std::env::args().collect::<Vec<String>>();
     let commit_hash: &str = &args[1];
-    let nonse: u64 = args[2].parse::<u64>().unwrap();
-    match run_integration(commit_hash, nonse) {
+    let goal: &str = &args[2];
+    let nonse: u64 = args[3].parse::<u64>().unwrap();
+    match run_integration(commit_hash, nonse, |hash| hash.starts_with(goal)) {
         Ok(new_hash) => {
             println!("統合処理が完了しました");
             println!("元のハッシュ: {}", commit_hash);
@@ -28,7 +29,7 @@ fn main() {
     }
 }
 
-fn run_integration(commit_hash: &str, nonse: u64) -> Result<String, GitError> {
+fn run_integration(commit_hash: &str, nonse: u64, pred: impl Fn(&str) -> bool) -> Result<String, GitError> {
     let object_path = format!(".git/objects/{}/{}", &commit_hash[0..2], &commit_hash[2..]);
     let raw_data = GitObjectReader::read_object(&object_path)?;
     let commit_object = CommitParser::parse(&raw_data)?;
@@ -38,7 +39,7 @@ fn run_integration(commit_hash: &str, nonse: u64) -> Result<String, GitError> {
         let commit_with_pow = PowAdder::add_pow(commit_object.clone(), &nonce_hex)?;
         let serialized_data = CommitSerializer::serialize(&commit_with_pow);
         let new_hash = HashCalculator::calculate_sha1(&serialized_data);
-        if new_hash.starts_with("0000000") {
+        if pred(&new_hash) {
             // 条件を満たしたのでコミットオブジェクトを保存
             let saved_hash = GitObjectSaver::save_commit_object(&commit_with_pow, Some(".git"))?;
             println!("保存完了: .git/objects/{}/{}", &saved_hash[0..2], &saved_hash[2..]);
