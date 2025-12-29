@@ -1,90 +1,80 @@
-use super::{CommitObject, CommitSerializer};
+use super::{CommitObject};
 use crate::error::GitError;
 
-/// 解凍されたバイナリデータをCommitObject構造体に変換する
-pub struct CommitParser;
-
-impl CommitParser {
-    /// バイナリデータをCommitObjectにパースする
-    pub fn parse(data: &[u8]) -> Result<CommitObject, GitError> {
-        // Gitオブジェクト形式: "<type> <size>\0<content>"
-        let data_str = std::str::from_utf8(data)
-            .map_err(|_| GitError::ParseError("無効なUTF-8データです".to_string()))?;
-        
-        // ヘッダー部分（type size）とコンテンツ部分を分離
-        let null_pos = data_str.find('\0')
-            .ok_or_else(|| GitError::ParseError("ヌル文字が見つかりません".to_string()))?;
-        
-        let header = &data_str[..null_pos];
-        let content = &data_str[null_pos + 1..];
-        
-        // ヘッダーをパース（"commit 123" のような形式）
-        let header_parts: Vec<&str> = header.split_whitespace().collect();
-        if header_parts.len() != 2 {
-            return Err(GitError::ParseError("無効なヘッダー形式です".to_string()));
-        }
-        
-        let object_type = header_parts[0].to_string();
-        let size = header_parts[1].parse::<usize>()
-            .map_err(|_| GitError::ParseError("無効なサイズ値です".to_string()))?;
-        
-        // コミットオブジェクトのタイプを確認
-        if object_type != "commit" {
-            return Err(GitError::ParseError(format!("期待されるタイプ 'commit' ですが、'{}' が見つかりました", object_type)));
-        }
-        
-        // コンテンツサイズを検証
-        if content.len() != size {
-            return Err(GitError::ParseError(format!("サイズが一致しません。期待値: {}, 実際: {}", size, content.len())));
-        }
-        
-        // コンテンツをヘッダー行とメッセージに分離
-        let lines: Vec<&str> = content.lines().collect();
-        let mut header_lines = Vec::new();
-        let mut message_start_index = 0;
-        
-        // 空行が見つかるまでヘッダー行を収集
-        for (i, line) in lines.iter().enumerate() {
-            if line.is_empty() {
-                message_start_index = i + 1;
-                break;
-            }
-            header_lines.push(line.to_string());
-        }
-        
-        // メッセージ部分を抽出（元の改行を保持）
-        let message = if message_start_index < lines.len() {
-            // 元のコンテンツから直接メッセージ部分を抽出
-            let header_end_pos = header_lines.iter()
-                .map(|line| line.len() + 1) // +1 for newline
-                .sum::<usize>() + 1; // +1 for empty line separator
-            
-            if header_end_pos <= content.len() {
-                content[header_end_pos..].to_string()
-            } else {
-                String::new()
-            }
-        } else {
-            String::new()
-        };
-        
-        Ok(CommitObject {
-            object_type,
-            size,
-            header_lines,
-            message,
-        })
+pub fn parse(data: &[u8]) -> Result<CommitObject, GitError> {
+    // Gitオブジェクト形式: "<type> <size>\0<content>"
+    let data_str = std::str::from_utf8(data)
+        .map_err(|_| GitError::ParseError("無効なUTF-8データです".to_string()))?;
+    
+    // ヘッダー部分（type size）とコンテンツ部分を分離
+    let null_pos = data_str.find('\0')
+        .ok_or_else(|| GitError::ParseError("ヌル文字が見つかりません".to_string()))?;
+    
+    let header = &data_str[..null_pos];
+    let content = &data_str[null_pos + 1..];
+    
+    // ヘッダーをパース（"commit 123" のような形式）
+    let header_parts: Vec<&str> = header.split_whitespace().collect();
+    if header_parts.len() != 2 {
+        return Err(GitError::ParseError("無効なヘッダー形式です".to_string()));
     }
     
-    /// CommitObjectを元のバイナリ形式にシリアライズする（互換性のため）
-    pub fn serialize(commit: &CommitObject) -> Vec<u8> {
-        CommitSerializer::serialize(commit)
+    let object_type = header_parts[0].to_string();
+    let size = header_parts[1].parse::<usize>()
+        .map_err(|_| GitError::ParseError("無効なサイズ値です".to_string()))?;
+    
+    // コミットオブジェクトのタイプを確認
+    if object_type != "commit" {
+        return Err(GitError::ParseError(format!("期待されるタイプ 'commit' ですが、'{}' が見つかりました", object_type)));
     }
+    
+    // コンテンツサイズを検証
+    if content.len() != size {
+        return Err(GitError::ParseError(format!("サイズが一致しません。期待値: {}, 実際: {}", size, content.len())));
+    }
+    
+    // コンテンツをヘッダー行とメッセージに分離
+    let lines: Vec<&str> = content.lines().collect();
+    let mut header_lines = Vec::new();
+    let mut message_start_index = 0;
+    
+    // 空行が見つかるまでヘッダー行を収集
+    for (i, line) in lines.iter().enumerate() {
+        if line.is_empty() {
+            message_start_index = i + 1;
+            break;
+        }
+        header_lines.push(line.to_string());
+    }
+    
+    // メッセージ部分を抽出（元の改行を保持）
+    let message = if message_start_index < lines.len() {
+        // 元のコンテンツから直接メッセージ部分を抽出
+        let header_end_pos = header_lines.iter()
+            .map(|line| line.len() + 1) // +1 for newline
+            .sum::<usize>() + 1; // +1 for empty line separator
+        
+        if header_end_pos <= content.len() {
+            content[header_end_pos..].to_string()
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+    
+    Ok(CommitObject {
+        object_type,
+        size,
+        header_lines,
+        message,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commit_object;
     use proptest::prelude::*;
     use proptest::test_runner::Config as ProptestConfig;
 
@@ -93,7 +83,7 @@ mod tests {
         let content = "tree abc123\nparent def456\nauthor Test User <test@example.com> 1234567890 +0000\ncommitter Test User <test@example.com> 1234567890 +0000\n\nTest commit message";
         let commit_data = format!("commit {}\0{}", content.len(), content);
         let data = commit_data.as_bytes();
-        let result = CommitParser::parse(data);
+        let result = parse(data);
         let expected = CommitObject {
             object_type: "commit".to_string(),
             size: content.len(),
@@ -112,7 +102,7 @@ mod tests {
     fn test_parse_invalid_header() {
         let invalid_data = "invalid header\0content";
         let data = invalid_data.as_bytes();
-        let result = CommitParser::parse(data);
+        let result = parse(data);
         match result {
             Err(GitError::ParseError(msg)) => {
                 // The error could be about invalid size value since "header" is not a number
@@ -126,7 +116,7 @@ mod tests {
     fn test_parse_invalid_header_format() {
         let invalid_data = "commit\0content"; // Missing size
         let data = invalid_data.as_bytes();
-        let result = CommitParser::parse(data);
+        let result = parse(data);
         match result {
             Err(GitError::ParseError(msg)) => {
                 assert!(msg.contains("無効なヘッダー形式"));
@@ -137,11 +127,11 @@ mod tests {
 
     #[test]
     fn test_integration_with_reader() {
-        use crate::reader::GitObjectReader;
+        use crate::commit_object;
         
         // Test with the actual git object file if it exists
-        if let Ok(data) = GitObjectReader::read_object(".git/objects/00/000001ae5cdc2a940a0e8702a9c7a169e43b29") {
-            let result = CommitParser::parse(&data);
+        if let Ok(data) = commit_object::read(".git/objects/00/000001ae5cdc2a940a0e8702a9c7a169e43b29") {
+            let result = parse(&data);
             match result {
                 Ok(commit) => {
                     assert_eq!(commit.object_type, "commit");
@@ -162,7 +152,7 @@ mod tests {
     fn test_parse_wrong_object_type() {
         let blob_data = "blob 10\0test content";
         let data = blob_data.as_bytes();
-        let result = CommitParser::parse(data);
+        let result = parse(data);
         if let Err(GitError::ParseError(msg)) = result {
             assert!(msg.contains("期待されるタイプ 'commit'"));
         } else {
@@ -174,7 +164,7 @@ mod tests {
     fn test_parse_size_mismatch() {
         let commit_data = "commit 999\0short content";
         let data = commit_data.as_bytes();
-        let result = CommitParser::parse(data);
+        let result = parse(data);
         if let Err(GitError::ParseError(msg)) = result {
             assert!(msg.contains("サイズが一致しません"));
         } else {
@@ -189,10 +179,10 @@ mod tests {
         let original_bytes = original_data.as_bytes();
         
         // パース
-        let parsed = CommitParser::parse(original_bytes).unwrap();
+        let parsed = parse(original_bytes).unwrap();
         
         // シリアライズ
-        let serialized = CommitParser::serialize(&parsed);
+        let serialized = commit_object::serialize(&parsed);
         
         // 元のデータと比較
         assert_eq!(serialized, original_bytes);
@@ -224,10 +214,10 @@ mod tests {
             };
             
             // シリアライズしてバイナリデータを生成
-            let serialized_data = CommitParser::serialize(&commit_object);
+            let serialized_data = commit_object::serialize(&commit_object);
             
             // パースして元のオブジェクトを復元
-            let parsed_result = CommitParser::parse(&serialized_data);
+            let parsed_result = parse(&serialized_data);
             
             // パースが成功することを確認
             prop_assert!(parsed_result.is_ok(), "Valid commit object should parse successfully");
@@ -243,7 +233,7 @@ mod tests {
                 prop_assert_eq!(parsed_object.size, expected_content.len());
                 
                 // 再度シリアライズして一貫性を確認
-                let re_serialized = CommitParser::serialize(&parsed_object);
+                let re_serialized = commit_object::serialize(&parsed_object);
                 prop_assert_eq!(re_serialized, serialized_data, "Re-serialization should produce identical data");
             }
         }
@@ -270,7 +260,7 @@ mod tests {
             // **検証対象: 要件 1.3, 3.2**
             // 任意の無効なコミットオブジェクトデータについて、パーサーは適切なエラーメッセージを返し、パニックしない
             let result = std::panic::catch_unwind(|| {
-                CommitParser::parse(&invalid_data)
+                parse(&invalid_data)
             });
             
             // パニックしないことを確認

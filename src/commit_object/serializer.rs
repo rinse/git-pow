@@ -1,41 +1,35 @@
 use super::CommitObject;
 
-/// CommitObjectのシリアライゼーション機能を提供する
-pub struct CommitSerializer;
-
-impl CommitSerializer {
-    /// CommitObjectを元のバイナリ形式にシリアライズする
-    pub fn serialize(commit: &CommitObject) -> Vec<u8> {
-        // コンテンツ部分を構築（ヘッダー行 + 空行 + メッセージ）
-        let mut content = String::new();
-        
-        // ヘッダー行を追加
-        for header_line in &commit.header_lines {
-            content.push_str(header_line);
-            content.push('\n');
-        }
-        
-        // 空行を追加（ヘッダーとメッセージの区切り）
+pub fn serialize(commit: &CommitObject) -> Vec<u8> {
+    // コンテンツ部分を構築（ヘッダー行 + 空行 + メッセージ）
+    let mut content = String::new();
+    
+    // ヘッダー行を追加
+    for header_line in &commit.header_lines {
+        content.push_str(header_line);
         content.push('\n');
-        
-        // メッセージを追加
-        content.push_str(&commit.message);
-        
-        // Gitオブジェクト形式: "<type> <size>\0<content>"
-        let header = format!("{} {}", commit.object_type, content.len());
-        let mut result = Vec::new();
-        
-        // ヘッダーを追加
-        result.extend_from_slice(header.as_bytes());
-        
-        // ヌル文字を追加
-        result.push(0);
-        
-        // コンテンツを追加
-        result.extend_from_slice(content.as_bytes());
-        
-        result
     }
+    
+    // 空行を追加（ヘッダーとメッセージの区切り）
+    content.push('\n');
+    
+    // メッセージを追加
+    content.push_str(&commit.message);
+    
+    // Gitオブジェクト形式: "<type> <size>\0<content>"
+    let header = format!("{} {}", commit.object_type, content.len());
+    let mut result = Vec::new();
+    
+    // ヘッダーを追加
+    result.extend_from_slice(header.as_bytes());
+    
+    // ヌル文字を追加
+    result.push(0);
+    
+    // コンテンツを追加
+    result.extend_from_slice(content.as_bytes());
+    
+    result
 }
 
 #[cfg(test)]
@@ -56,7 +50,7 @@ mod tests {
             message: "Test commit message".to_string(),
         };
         
-        let serialized = CommitSerializer::serialize(&commit);
+        let serialized = serialize(&commit);
         let serialized_str = std::str::from_utf8(&serialized).unwrap();
         
         // 期待される形式: "commit <size>\0<content>"

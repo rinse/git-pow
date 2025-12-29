@@ -1,6 +1,5 @@
 use std::fmt;
 
-/// システムで発生する可能性のあるエラー型
 #[derive(Debug)]
 pub enum GitError {
     FileNotFound(String),
