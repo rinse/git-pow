@@ -28,31 +28,28 @@ fn main() {
 fn run_integration(commit_hash: &str, nonce: u64, pred: impl Fn(&str) -> bool) -> Result<String, GitError> {
     let object_path = format!(".git/objects/{}/{}", &commit_hash[0..2], &commit_hash[2..]);
     let raw_data = commit_object::read(&object_path)?;
-    let commit_object = commit_object::parse(&raw_data)?;
-    let mut pow_nonce: u64 = nonce;
+    // メモリの動的確保を避ける
+    let mut commit_object = commit_object::parse(&raw_data)?;
     let mut nonce_hex = String::with_capacity(16);
-    loop {
+    for pow_nonce in nonce..=u64::MAX {
         nonce_hex.clear();
         use std::fmt::Write;
         write!(&mut nonce_hex, "{:016x}", pow_nonce).unwrap();
         
-        let commit_with_pow = commit_object::update_pow(commit_object.clone(), &nonce_hex)?;
-        let serialized_data = serializer::serialize(&commit_with_pow);
-        let new_hash = hash::format_hash(&hash::sha1(&serialized_data));
+        commit_object = commit_object::update_pow(commit_object, &nonce_hex)?;
+        let serialized_data = serializer::serialize(&commit_object);    // ここで動的メモリ確保
+        let new_hash = hash::format_hash(&hash::sha1(&serialized_data)); // ここでも
         if pred(&new_hash) {
-            let saved_hash = commit_object::write(&commit_with_pow, Some(".git"))?;
+            let saved_hash = commit_object::write(&commit_object, Some(".git"))?;
             println!("保存完了: .git/objects/{}/{}", &saved_hash[0..2], &saved_hash[2..]);
             println!("使用されたnonce: {} (0x{:016x})", pow_nonce, pow_nonce);
             return Ok(saved_hash);
         }
-        pow_nonce += 1;
         if pow_nonce % 100000 == 0 {
             println!("試行回数: {}, 現在のハッシュ: {}", pow_nonce, new_hash);
         }
-        if pow_nonce == u64::MAX {
-            return Err(GitError::InvalidCommitObject(
-                "PoW計算でu64の最大値に達しました".to_string()
-            ));
-        }
     }
+    Err(GitError::InvalidCommitObject(
+        "PoW計算でu64の最大値に達しました".to_string()
+    ))
 }
