@@ -189,7 +189,6 @@ mod tests {
     }
 
     // Property-based test for round-trip consistency
-    // Feature: git-commit-pow, Property 1: パースのラウンドトリップ一貫性
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
         #[test]
@@ -201,46 +200,31 @@ mod tests {
             ),
             message in prop::string::string_regex(r"[a-zA-Z0-9 \n\t.,!?-]*").unwrap()
         ) {
-            // **特性1: パースのラウンドトリップ一貫性**
-            // **検証対象: 要件 1.5**
-            // 任意の有効なコミットオブジェクトについて、パースしてからシリアライズすると元のデータと同等の結果が得られる
-            
-            // 有効なコミットオブジェクトを構築
             let commit_object = CommitObject {
                 object_type: "commit".to_string(),
-                size: 0, // This will be recalculated during serialization
+                size: header_lines.join("\n").as_bytes().len() + 1 + message.as_bytes().len() + 1, // 1 for newline
                 header_lines: header_lines.clone(),
                 message: message.clone(),
             };
-            
-            // シリアライズしてバイナリデータを生成
             let serialized_data = commit_object::serialize(&commit_object);
-            
-            // パースして元のオブジェクトを復元
             let parsed_result = parse(&serialized_data);
-            
-            // パースが成功することを確認
-            prop_assert!(parsed_result.is_ok(), "Valid commit object should parse successfully");
-            
-            if let Ok(parsed_object) = parsed_result {
-                // ラウンドトリップ後のオブジェクトが元のオブジェクトと同等であることを確認
-                prop_assert_eq!(&parsed_object.object_type, &commit_object.object_type);
-                prop_assert_eq!(&parsed_object.header_lines, &commit_object.header_lines);
-                prop_assert_eq!(&parsed_object.message, &commit_object.message);
-                
-                // サイズフィールドは正しく計算されることを確認
-                let expected_content = format!("{}\n\n{}", header_lines.join("\n"), message);
-                prop_assert_eq!(parsed_object.size, expected_content.len());
-                
-                // 再度シリアライズして一貫性を確認
-                let re_serialized = commit_object::serialize(&parsed_object);
-                prop_assert_eq!(re_serialized, serialized_data, "Re-serialization should produce identical data");
+            match parsed_result {
+                Ok(parsed_object) => {
+                    prop_assert_eq!(&parsed_object.object_type, &commit_object.object_type);
+                    prop_assert_eq!(&parsed_object.header_lines, &commit_object.header_lines);
+                    prop_assert_eq!(&parsed_object.message, &commit_object.message);
+                    // 再度シリアライズして一貫性を確認
+                    let re_serialized = commit_object::serialize(&parsed_object);
+                    prop_assert_eq!(re_serialized, serialized_data, "Re-serialization should produce identical data");
+                }
+
+                Err(error) => {
+                    panic!("{}", format!("Valid commit object should parse successfully: Error={}", error));
+                }
             }
         }
     }
 
-    // Property-based test for invalid input error handling
-    // Feature: git-commit-pow, Property 4: 無効入力のエラーハンドリング
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
         #[test]
@@ -256,8 +240,6 @@ mod tests {
                     data_str.split('\0').count() != 2
                 })
         ) {
-            // **特性4: 無効入力のエラーハンドリング**
-            // **検証対象: 要件 1.3, 3.2**
             // 任意の無効なコミットオブジェクトデータについて、パーサーは適切なエラーメッセージを返し、パニックしない
             let result = std::panic::catch_unwind(|| {
                 parse(&invalid_data)

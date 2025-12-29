@@ -31,14 +31,15 @@ fn run_integration(commit_hash: &str, nonce: u64, pred: impl Fn(&str) -> bool) -
     // メモリの動的確保を避ける
     let mut commit_object = commit_object::parse(&raw_data)?;
     let mut nonce_hex = String::with_capacity(16);
+    let mut serialized: Vec<u8> = Vec::with_capacity(commit_object.size + 100);
     for pow_nonce in nonce..=u64::MAX {
         nonce_hex.clear();
         use std::fmt::Write;
         write!(&mut nonce_hex, "{:016x}", pow_nonce).unwrap();
         
         commit_object = commit_object::update_pow(commit_object, &nonce_hex)?;
-        let serialized_data = serializer::serialize(&commit_object);    // ここで動的メモリ確保
-        let new_hash = hash::format_hash(&hash::sha1(&serialized_data)); // ここでも
+        serialized = serializer::serialize_in_place(&commit_object, serialized);
+        let new_hash = hash::format_hash(&hash::sha1(&serialized)); // 動的確保
         if pred(&new_hash) {
             let saved_hash = commit_object::write(&commit_object, Some(".git"))?;
             println!("保存完了: .git/objects/{}/{}", &saved_hash[0..2], &saved_hash[2..]);
