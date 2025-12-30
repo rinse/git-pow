@@ -1,18 +1,17 @@
+mod cli;
 mod error;
 mod commit_object;
 mod hash;
 
-pub use error::GitError;
-pub use commit_object::{CommitObject, serializer};
-pub use hash::sha1;
+use error::GitError;
+use commit_object::{CommitObject, serializer};
+use clap::Parser;
 
 fn main() {
-    // RUST_BACKTRACE=full cargo run -- <COMMIT_SHA> 7 0
-    let args = std::env::args().collect::<Vec<String>>();
-    let commit_hash: &str = &args[1];
-    // how many leading zeros are required;
-    let difficulty: usize = args[2].parse::<usize>().unwrap();
-    let nonce: u64 = args[3].parse::<u64>().unwrap();
+    let args = cli::args::Args::parse();
+    let commit_hash = &args.commit_sha;
+    let difficulty = args.difficulty;
+    let nonce = args.initial_nonce;
     // 2 character represents for 1 byte: 00..FF
     // 1 character represents higher 4 bits or lower 4 bits of a byte.
     let whole_bytes = difficulty / 2;
@@ -25,6 +24,7 @@ fn main() {
             eprintln!("統合処理が完了しました");
             eprintln!("元のハッシュ: {}", commit_hash);
             eprintln!("新しいハッシュ: {}", new_hash);
+            // 将来的には git update-ref --stdin に食わせられる形式にしたい
             println!("{}", new_hash);
         }
         Err(e) => {
