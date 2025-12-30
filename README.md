@@ -1,77 +1,101 @@
 # Git PoW Commit
 
-Git Commitのハッシュ値を前n桁を任意の文字列に固定します。
+Git Commitのハッシュ値の前n桁を0にするProof of Workツールです。
 
-`git-pow commit`コマンドを実行すると、現在の`HEAD`に対応するコミットを生成します。
-新しいコミットはハッシュ値の前7桁が`0`になります。
+指定されたコミットハッシュに対して、コミットメッセージの末尾にnonceを追加することで、新しいコミットハッシュの前n桁が0になるまで計算を繰り返します。
+
+## 使用方法
 
 ```bash
-git-pow commit
+git-pow <COMMIT_SHA> [OPTIONS]
+```
+
+### 引数
+
+- `<COMMIT_SHA>`: 対象となるコミットのSHA-1ハッシュ値
+
+### オプション
+
+- `--difficulty <NUMBER>`: 前何桁を0にするか（デフォルト: 7）
+- `--initial-nonce <NUMBER>`: 初期nonce値（デフォルト: 0）
+
+### 実行例
+
+```bash
+# HEADコミットの前7桁を0にする
+git-pow $(git rev-parse HEAD)
+
+# 前5桁を0にする
+git-pow $(git rev-parse HEAD) --difficulty 5
+
+# 初期nonce値を指定
+git-pow $(git rev-parse HEAD) --initial-nonce 1000000
+```
+
+コマンドは新しいコミットハッシュを標準出力に出力します：
+
+```bash
+$ git-pow $(git rev-parse HEAD) 2>/dev/null
+0000000fd579756514831a4b58a7b978b9f1205
+```
+
+現在のHEADを新しいコミットに更新するには、`reset`, `rebase --onto`, `update-ref`などのGitコマンドを使用します：
+
+```bash
+git reset --hard $(git-pow $(git rev-parse HEAD))
 ```
 
 ## 仕様
 
-コミットハッシュの探索は、コミットメッセージｎの末尾に`pow: <NONCE>`という文を追加する形で行います。
+コミットハッシュの探索は、コミットメッセージの末尾にnonce値を16進数形式で追加することで行います。
 
-コマンドの引数の全体は以下の通りです。
+### アルゴリズム
 
-```bash
-git-pow commit <COMMIT_REF> --header <STRING> --value <STRING> --hash
-```
+1. 指定されたコミットハッシュからGit Objectを読み込む
+2. コミットメッセージの末尾にnonce値（16桁の16進数）を追加
+3. 新しいコミットオブジェクトのSHA-1ハッシュを計算
+4. ハッシュの前n桁が0になるまで、nonce値をインクリメントして繰り返す
 
-デフォルト値は以下の通りです。
+### 難易度設定
 
-|commit ref|header| value | hash |
-|:--------:|:----:|:-----:|:----:|
-|   HEAD   | pow  |0000000|sha-1 |
-
-`git-pow commit`コマンドは、新しいコミットハッシュを標準出力に出力します。
-例：
-
-```bash
-$ git-pow commit
-00000004fd579756514831a4b58a7b978b9f1205
-```
-
-現在のHEADを書き換えるのは`git reset`などの通常のGitコマンドを用います。
+`--difficulty`オプションで指定された値に基づいて、ハッシュの前何桁を0にするかが決まります：
 
 ## 実装
 
-1. `<COMMIT_REF>`を解決して、コミットハッシュを得る
-2. Git Objectを読む
-    * `.git/object/`にzlibで圧縮されている
-    * Commit objectの構造はGitの仕様を参照
-3. 指定されたアルゴリズムでハッシュを計算し、コミットハッシュが得られることを確認する
-4. Commit messagesとオブジェクトヘッダーの`<SIZE>`を書き換えて、sha-1ハッシュを取る
-    * sha-1ハッシュが終了条件を満たすまで繰り返す
+1. 指定されたコミットハッシュから`.git/objects/`ディレクトリのオブジェクトファイルを読み込む
+2. zlibで圧縮されたGit Objectを解凍・パース
+3. コミットメッセージの末尾にnonce値を追加してオブジェクトサイズを更新
+4. SHA-1ハッシュを計算し、難易度条件を満たすまで繰り返す
+5. 条件を満たすハッシュが見つかったら、新しいコミットオブジェクトを`.git/objects/`に保存
 
-## Tech
+## 技術スタック
 
 - ハッシュ計算の速度のためRustを採用
-- 標準ライブラリのハッシュ関数を使用する
+- SHA-1ハッシュ計算には [sha1](https://crates.io/crates/sha1) クレートを使用
 - zlibの解凍には [flate2](https://crates.io/crates/flate2) を使用
-- CLIの実装には [clap](https://crates.io/crates/clap) を使用
-- packのことは考えない
-- 署名のことは考えない
+- CLIの実装には [clap](https://crates.io/crates/clap) を使用（derive機能付き）
+- テストには [proptest](https://crates.io/crates/proptest) を使用
+- packファイルは対象外
+- GPG署名は対象外
 
-## Git Object
+## Git Objectの構造
 
-Object全体の構造は以下：
+Git Objectの全体構造：
 
 ```
 object = header + content
 header = ASCII("<type> <size>") + NUL(0x00)
 type   = "commit"
-size   = content のバイト数を ASCII 10進で表したもの
-content = commit 本文（後述）
+size   = contentのバイト数をASCII 10進で表したもの
+content = commit本文
 ```
 
-`content`の構造は以下：
+commit本文の構造：
 
 ```
 content = headers + "\n" + message
-headers = 1行以上の headerLine の連結（各行末は "\n"）
-message = 任意のバイト列（通常 UTF-8 テキストだがバイト列として扱う）
+headers = 1行以上のheaderLineの連結（各行末は"\n"）
+message = 任意のバイト列（通常UTF-8テキスト）
 ```
 
-今回は`size`と`message`のみ変更するので、これだけで十分
+このツールでは`size`と`message`のみを変更します。
