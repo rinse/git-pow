@@ -22,9 +22,10 @@ fn main() {
         hash[0..whole_bytes].iter().all(|n| *n == 0) && (no_need_higher_bits || hash[whole_bytes] >> 4 == 0)
     ) {
         Ok(new_hash) => {
-            println!("統合処理が完了しました");
-            println!("元のハッシュ: {}", commit_hash);
-            println!("新しいハッシュ: {}", new_hash);
+            eprintln!("統合処理が完了しました");
+            eprintln!("元のハッシュ: {}", commit_hash);
+            eprintln!("新しいハッシュ: {}", new_hash);
+            println!("{}", new_hash);
         }
         Err(e) => {
             eprintln!("統合処理でエラーが発生しました: {}", e);
@@ -49,12 +50,12 @@ fn run_integration(commit_hash: &str, nonce: u64, pred: impl Fn(&[u8]) -> bool) 
         let new_hash = hash::sha1(&serialized);
         if pred(&new_hash) {
             let saved_hash = commit_object::write(&commit_object, Some(".git"))?;
-            println!("保存完了: .git/objects/{}/{}", &saved_hash[0..2], &saved_hash[2..]);
-            println!("使用されたnonce: {} (0x{:016x})", pow_nonce, pow_nonce);
+            eprintln!("保存完了: .git/objects/{}/{}", &saved_hash[0..2], &saved_hash[2..]);
+            eprintln!("使用されたnonce: {} (0x{:016x})", pow_nonce, pow_nonce);
             return Ok(saved_hash);
         }
-        if pow_nonce % 100000 == 0 {
-            println!("試行回数: {}, 現在のハッシュ: {}", pow_nonce, hash::format_hash(&new_hash));
+        if pow_nonce % 1000000 == 0 {
+            eprintln!("試行回数: {}, 現在のハッシュ: {}", pow_nonce, hash::format_hash(&new_hash));
         }
     }
     Err(GitError::InvalidCommitObject(
